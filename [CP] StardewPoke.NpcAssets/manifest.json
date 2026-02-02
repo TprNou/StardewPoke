@@ -1,0 +1,11 @@
+{
+  "Name": "StardewPoke NPC Assets",
+  "Author": "TprNou",
+  "Version": "1.0.0",
+  "Description": "Provides Portraits and Characters assets for custom NPC.",
+  "UniqueID": "TprNou.sdv.mods.StardewPoke.Content",
+  "MinimumApiVersion": "3.17.0",
+  "ContentPackFor": {
+    "UniqueID": "Pathoschild.ContentPatcher"
+  }
+}

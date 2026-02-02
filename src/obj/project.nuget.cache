@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "dgSpecHash": "dDhfhJ+2BMM=",
+  "success": true,
+  "projectFilePath": "D:\\WorkSpace\\StardewPoke\\src\\StardewPoke.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Lenovo\\.nuget\\packages\\pathoschild.stardew.modbuildconfig\\4.4.0\\pathoschild.stardew.modbuildconfig.4.4.0.nupkg.sha512"
+  ],
+  "logs": []
+}

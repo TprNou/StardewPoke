@@ -1,0 +1,15 @@
+{
+  "Format": "1.26.0",
+  "Changes": [
+    {
+      "Action": "Load",
+      "Target": "Portraits/TprNou.sdv.mods.StardewPoke_Mate",
+      "FromFile": "assets/mate_portrait.png"
+    },
+    {
+      "Action": "Load",
+      "Target": "Characters/TprNou.sdv.mods.StardewPoke_Mate",
+      "FromFile": "assets/mate_sprite.png"
+    }
+  ]
+}
