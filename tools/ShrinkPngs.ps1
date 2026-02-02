@@ -2,7 +2,9 @@ param(
   [Parameter(Mandatory = $true)]
   [string] $SourceDir,
   [string] $DestDir = $null,
-  [switch] $Overwrite
+  [switch] $Overwrite,
+  [switch] $NoShrink,
+  [switch] $ReorderRows
 )
 
 Set-StrictMode -Version Latest
@@ -33,8 +35,8 @@ function Shrink-Png {
   $dest = $null
   try {
     $bmp = [System.Drawing.Bitmap]::FromFile($InputPath)
-    $newW = [Math]::Max(1, [Math]::Floor($bmp.Width / 2))
-    $newH = [Math]::Max(1, [Math]::Floor($bmp.Height / 2))
+    $newW = if ($NoShrink.IsPresent) { $bmp.Width } else { [Math]::Max(1, [Math]::Floor($bmp.Width / 2)) }
+    $newH = if ($NoShrink.IsPresent) { $bmp.Height } else { [Math]::Max(1, [Math]::Floor($bmp.Height / 2)) }
 
     $dest = New-Object System.Drawing.Bitmap $newW, $newH
     $g = [System.Drawing.Graphics]::FromImage($dest)
@@ -44,9 +46,26 @@ function Shrink-Png {
       $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::None
       $g.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
       $g.CompositingQuality = [System.Drawing.Drawing2D.CompositingQuality]::HighSpeed
-      $srcRect = New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height
-      $dstRect = New-Object System.Drawing.Rectangle 0, 0, $newW, $newH
-      $g.DrawImage($bmp, $dstRect, $srcRect, [System.Drawing.GraphicsUnit]::Pixel)
+      if ($ReorderRows.IsPresent -and ($bmp.Height % 4 -eq 0)) {
+        $rowH = [Math]::Floor($bmp.Height / 4)
+        $src0 = New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $rowH
+        $src1 = New-Object System.Drawing.Rectangle 0, $rowH, $bmp.Width, $rowH
+        $src2 = New-Object System.Drawing.Rectangle 0, $rowH * 2, $bmp.Width, $rowH
+        $src3 = New-Object System.Drawing.Rectangle 0, $rowH * 3, $bmp.Width, $rowH
+        $dstRowH = [Math]::Floor($newH / 4)
+        $dst0 = New-Object System.Drawing.Rectangle 0, 0, $newW, $dstRowH
+        $dst2 = New-Object System.Drawing.Rectangle 0, $dstRowH, $newW, $dstRowH
+        $dst3 = New-Object System.Drawing.Rectangle 0, $dstRowH * 2, $newW, $dstRowH
+        $dst1 = New-Object System.Drawing.Rectangle 0, $dstRowH * 3, $newW, $dstRowH
+        $g.DrawImage($bmp, $dst0, $src0, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawImage($bmp, $dst2, $src2, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawImage($bmp, $dst3, $src3, [System.Drawing.GraphicsUnit]::Pixel)
+        $g.DrawImage($bmp, $dst1, $src1, [System.Drawing.GraphicsUnit]::Pixel)
+      } else {
+        $srcRect = New-Object System.Drawing.Rectangle 0, 0, $bmp.Width, $bmp.Height
+        $dstRect = New-Object System.Drawing.Rectangle 0, 0, $newW, $newH
+        $g.DrawImage($bmp, $dstRect, $srcRect, [System.Drawing.GraphicsUnit]::Pixel)
+      }
     } finally {
       $g.Dispose()
     }

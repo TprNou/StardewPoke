@@ -38,7 +38,8 @@ public class FollowerManager {
       _npc = FindNearestFollower(player);
       _stuckTicks = 0;
       _lastPos = _npc != null ? _npc.Position : Vector2.Zero;
-      if (_npc != null) ConfigureNpcForFollowing(_npc);
+      if (_npc != null)
+        ConfigureNpcForFollowing(_npc);
     }
     if (_npc == null)
       return;
@@ -170,9 +171,26 @@ public class FollowerManager {
     }
 
     _npc.faceDirection(_currentMoveDirection);
+    bool isSummoned = _npc != null && _npc.modData.ContainsKey(EntityDataKey);
+    if (isSummoned) {
+      int step = (int)((Game1.currentGameTime.TotalGameTime.TotalMilliseconds / 100) % 4);
+      int row = _currentMoveDirection switch {
+        0 => 2,  // Up: third row
+        1 => 1,  // Right: second row
+        2 => 0,  // Down: first row
+        3 => 3,  // Left: fourth row
+        _ => 0
+      };
+      var sprite = _npc.Sprite;
+      int fw = sprite.SpriteWidth;
+      int fh = sprite.SpriteHeight;
+      sprite.sourceRect = new Rectangle(step * fw, row * fh, fw, fh);
+      _npc.flip = false;
+    } else {
+      _npc.animateInFacingDirection(Game1.currentGameTime);
+    }
     var v = Utility.getVelocityTowardPoint(npcCenter, targetCenter, _npc.speed);
     _npc.position.Value += v;
-    _npc.animateInFacingDirection(Game1.currentGameTime);
 
     if (Vector2.Distance(npcCenter, targetCenter) <= _npc.speed) {
       while (_path.Count > 0 && _path.Peek() != targetNode) {
@@ -188,6 +206,8 @@ public class FollowerManager {
     }
   }
 
+  private const string EntityDataKey = "TprNou.sdv.mods.StardewPoke.Entity";
+
   private NPC FindNearestFollower(Farmer player) {
     var location = player.currentLocation;
     NPC best = null;
@@ -198,6 +218,8 @@ public class FollowerManager {
       if (npc is Monster)
         continue;
       if (npc.IsInvisible)
+        continue;
+      if (!npc.modData.ContainsKey(EntityDataKey))
         continue;
       float d = Vector2.Distance(npc.Position, player.Position);
       if (d < bestDist) {
@@ -268,10 +290,14 @@ public class FollowerManager {
         break;
     }
     var loc = player.currentLocation;
-    if (AStarPathfinder.IsTilePassableForFollower(loc, behind, _npc)) return behind;
-    if (AStarPathfinder.IsTilePassableForFollower(loc, behind2, _npc)) return behind2;
-    if (AStarPathfinder.IsTilePassableForFollower(loc, side1, _npc)) return side1;
-    if (AStarPathfinder.IsTilePassableForFollower(loc, side2, _npc)) return side2;
+    if (AStarPathfinder.IsTilePassableForFollower(loc, behind, _npc))
+      return behind;
+    if (AStarPathfinder.IsTilePassableForFollower(loc, behind2, _npc))
+      return behind2;
+    if (AStarPathfinder.IsTilePassableForFollower(loc, side1, _npc))
+      return side1;
+    if (AStarPathfinder.IsTilePassableForFollower(loc, side2, _npc))
+      return side2;
     var neighbor = AStarPathfinder.FindClosestPassableNeighbor(loc, p, _npc, null, false, null);
     return neighbor;
   }
