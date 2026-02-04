@@ -17,6 +17,8 @@ public class FollowerManager {
   private int _currentMoveDirection = -1;
   private Point? _lastTargetTile;
   private int _settleTicks;
+  private readonly Queue<Point> _leaderTrail = new Queue<Point>();
+  private bool _usingTrail;
 
   public void Clear() {
     if (_npc != null)
@@ -34,33 +36,27 @@ public class FollowerManager {
   public void Update(Farmer player) {
     _tick++;
     bool isSlowTick = (_tick % 10) == 0;
+    RecordLeaderPoint(player);
     if (_npc == null || _npc.currentLocation != player.currentLocation) {
       _npc = FindNearestFollower(player);
       _stuckTicks = 0;
       _lastPos = _npc != null ? _npc.Position : Vector2.Zero;
       if (_npc != null)
         ConfigureNpcForFollowing(_npc);
+      _usingTrail = true;
     }
     if (_npc == null)
       return;
 
     if (_npc.currentLocation != player.currentLocation) {
-      WarpBesidePlayer(player);
-      _path?.Clear();
-      _currentMoveDirection = -1;
-      _stuckTicks = 0;
-      return;
+      _usingTrail = true;
     }
 
     UpdateSpeed(player);
 
     float distPixels = Vector2.Distance(_npc.Position, player.Position);
     if (distPixels > 64f * 20f) {
-      WarpBesidePlayer(player);
-      _path?.Clear();
-      _currentMoveDirection = -1;
-      _stuckTicks = 0;
-      return;
+      _usingTrail = true;
     }
 
     GenerateAndFollowPath(player, isSlowTick);
@@ -86,8 +82,16 @@ public class FollowerManager {
   }
   private void GenerateAndFollowPath(Farmer player, bool isSlowTick) {
     var location = player.currentLocation;
-    var ideal = GetIdealFollowTile(player);
-    var targetTile = ideal ?? player.Tile.ToPoint();
+    Point targetTile;
+    if (_usingTrail && _leaderTrail.Count > 0) {
+      targetTile = _leaderTrail.Peek();
+      if (player.currentLocation != _npc.currentLocation) {
+        WarpBesidePlayer(player);
+      }
+    } else {
+      var ideal = GetIdealFollowTile(player);
+      targetTile = ideal ?? player.Tile.ToPoint();
+    }
     if (_settleTicks > 0 && _lastTargetTile.HasValue && _lastTargetTile.Value == targetTile) {
       return;
     }
@@ -131,6 +135,15 @@ public class FollowerManager {
 
     if (_path != null && _path.Count > 0) {
       ExecutePathMovement(location);
+    }
+    if (_usingTrail) {
+      var npcTile2 = _npc.Tile.ToPoint();
+      if (npcTile2 == targetTile && _leaderTrail.Count > 0) {
+        _leaderTrail.Dequeue();
+      }
+      if (_leaderTrail.Count == 0) {
+        _usingTrail = false;
+      }
     }
   }
 
@@ -184,6 +197,8 @@ public class FollowerManager {
       var sprite = _npc.Sprite;
       int fw = sprite.SpriteWidth;
       int fh = sprite.SpriteHeight;
+      // int frame = row * 4 + step;
+      // _npc.Sprite.currentFrame = frame;
       sprite.sourceRect = new Rectangle(step * fw, row * fh, fw, fh);
       _npc.flip = false;
     } else {
@@ -207,6 +222,10 @@ public class FollowerManager {
   }
 
   private const string EntityDataKey = "TprNou.sdv.mods.StardewPoke.Entity";
+
+  public NPC GetCurrentFollower() {
+    return _npc;
+  }
 
   private NPC FindNearestFollower(Farmer player) {
     var location = player.currentLocation;
@@ -237,6 +256,15 @@ public class FollowerManager {
     _npc.position.Value = tile * 64f;
     _npc.currentLocation = player.currentLocation;
     ConfigureNpcForFollowing(_npc);
+  }
+  private void RecordLeaderPoint(Farmer player) {
+    var p = player.Tile.ToPoint();
+    if (_leaderTrail.Count == 0 || _leaderTrail.LastOrDefault() != p) {
+      _leaderTrail.Enqueue(p);
+      while (_leaderTrail.Count > 10) {
+        _leaderTrail.Dequeue();
+      }
+    }
   }
 
   private void UpdateSpeed(Farmer player) {

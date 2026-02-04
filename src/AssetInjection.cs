@@ -29,8 +29,9 @@ namespace StardewPoke {
     }
 
     private void OnAssetRequested(object sender, AssetRequestedEventArgs e) {
+      const bool DisableGameDataInjection = true;
       try {
-        if (e.NameWithoutLocale.IsEquivalentTo("Data/Characters")) {
+        if (!DisableGameDataInjection && e.NameWithoutLocale.IsEquivalentTo("Data/Characters")) {
           e.Edit(asset => {
             var dict = asset.AsDictionary<string, CharacterData>().Data;
             if (!dict.ContainsKey(NpcInternalId)) {
@@ -55,7 +56,8 @@ namespace StardewPoke {
               dict[NpcInternalId] = data;
             }
           });
-        } else if (e.NameWithoutLocale.IsEquivalentTo("Data/NPCGiftTastes")) {
+        } else if (!DisableGameDataInjection &&
+                   e.NameWithoutLocale.IsEquivalentTo("Data/NPCGiftTastes")) {
           // Provide a minimal tastes row; game will parse legacy string format.
           e.Edit(asset => {
             var dict = asset.AsDictionary<string, string>().Data;
@@ -64,7 +66,8 @@ namespace StardewPoke {
               dict[NpcInternalId] = "love 20/like 16/neutral -7/dislike -5/hate -4";
             }
           });
-        } else if (e.NameWithoutLocale.IsEquivalentTo($"Characters/Dialogue/{NpcInternalId}")) {
+        } else if (!DisableGameDataInjection &&
+                   e.NameWithoutLocale.IsEquivalentTo($"Characters/Dialogue/{NpcInternalId}")) {
           e.Edit(asset => {
             var dialog = asset.AsDictionary<string, string>().Data;
             if (!dialog.ContainsKey("Introduction"))

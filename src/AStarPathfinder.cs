@@ -9,7 +9,7 @@ using StardewValley.TerrainFeatures;
 
 namespace StardewPoke {
   public static class AStarPathfinder {
-    private const int MaxIterations = 500;
+    private const int MaxIterations = 80;
 
     public static Stack<Point> FindPath(IMapInfo mapInfo, Point start, Point end,
                                         IMonitor monitor = null) {
@@ -23,8 +23,13 @@ namespace StardewPoke {
       while (openList.Count > 0) {
         if (iterationCount > MaxIterations) {
           monitor?.Log(
-              $"Pathfinding aborted after {MaxIterations} iterations. Destination may be unreachable.",
+              $"Pathfinding aborted after {MaxIterations} iterations.",
               LogLevel.Trace);
+          AStarDebugInfo.Last = new AStarDebugInfo {
+            Open = openList.Select(n => n.Position).ToList(),
+            Closed = closedList.Select(n => n.Position).ToList(),
+            Path = new List<Point>()
+          };
           return null;
         }
         iterationCount++;
@@ -34,7 +39,13 @@ namespace StardewPoke {
         closedList.Add(currentNode);
 
         if (currentNode.Equals(endNode)) {
-          return ReconstructPath(currentNode);
+          var path = ReconstructPath(currentNode);
+          AStarDebugInfo.Last = new AStarDebugInfo {
+            Open = openList.Select(n => n.Position).ToList(),
+            Closed = closedList.Select(n => n.Position).ToList(),
+            Path = path != null ? path.ToList() : new List<Point>()
+          };
+          return path;
         }
 
         var neighbors = GetNeighbors(mapInfo, currentNode);
@@ -42,10 +53,10 @@ namespace StardewPoke {
           if (closedList.Contains(neighbor))
             continue;
 
-          int newGCost = currentNode.GCost + GetDistance(currentNode.Position, neighbor.Position);
+          int newGCost = currentNode.GCost + GetStepCost(currentNode.Position, neighbor.Position);
           if (newGCost < neighbor.GCost || !openList.Contains(neighbor)) {
             neighbor.GCost = newGCost;
-            neighbor.HCost = GetDistance(neighbor.Position, endNode.Position);
+            neighbor.HCost = GetManhattan(neighbor.Position, endNode.Position);
             neighbor.Parent = currentNode;
 
             if (!openList.Contains(neighbor))
@@ -54,6 +65,11 @@ namespace StardewPoke {
         }
       }
 
+      AStarDebugInfo.Last = new AStarDebugInfo {
+        Open = openList.Select(n => n.Position).ToList(),
+        Closed = closedList.Select(n => n.Position).ToList(),
+        Path = new List<Point>()
+      };
       return null;
     }
 
@@ -174,12 +190,17 @@ namespace StardewPoke {
       return true;
     }
 
-    private static int GetDistance(Point a, Point b) {
-      int dstX = Math.Abs(a.X - b.X);
-      int dstY = Math.Abs(a.Y - b.Y);
-      if (dstX > dstY)
-        return 14 * dstY + 10 * (dstX - dstY);
-      return 14 * dstX + 10 * (dstY - dstX);
+    private static int GetManhattan(Point a, Point b) {
+      int dx = Math.Abs(a.X - b.X);
+      int dy = Math.Abs(a.Y - b.Y);
+      return (dx + dy) * 10;
+    }
+    private static int GetStepCost(Point a, Point b) {
+      int dx = Math.Abs(a.X - b.X);
+      int dy = Math.Abs(a.Y - b.Y);
+      if (dx == 1 && dy == 1)
+        return 14;
+      return 10;
     }
 
     public static bool IsPathUnobstructed(IMapInfo mapInfo, Point startTile, Point endTile) {
@@ -247,5 +268,11 @@ namespace StardewPoke {
                                                  Character character) {
       return IsDirectPathFullyPassable(new MapInfoWrapper(location, character), start, end);
     }
+  }
+  public class AStarDebugInfo {
+    public List<Point> Open { get; set; }
+    public List<Point> Closed { get; set; }
+    public List<Point> Path { get; set; }
+    public static AStarDebugInfo Last { get; set; }
   }
 }

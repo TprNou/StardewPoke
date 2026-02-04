@@ -10,45 +10,48 @@ using StardewValley;
 namespace StardewPoke {
   public class NpcSummoner {
     private readonly IMonitor _monitor;
+    private readonly IModHelper _helper;
     private readonly Random _rng = new Random();
+    private int _frameIntervalMs = 200;
 
     private readonly string _charactersDir =
         Path.Combine(@"d:\WorkSpace\StardewPoke\src", "Characters");
 
-    public NpcSummoner(IMonitor monitor) {
+    public NpcSummoner(IMonitor monitor, IModHelper helper) {
       _monitor = monitor;
+      _helper = helper;
+    }
+    public void SetFrameInterval(int ms) {
+      _frameIntervalMs = Math.Max(50, ms);
     }
 
     public NPC SummonAt(GameLocation location, Vector2 tile) {
       var pos = tile * 64f;
-      var texture = LoadRandomTexture();
+      var pick = LoadRandomTexture();
+      Texture2D texture = pick.texture;
+      string path = pick.path;
       if (texture == null) {
         _monitor.Log("未找到有效行走图，使用默认游戏贴图 Characters/Abigail", LogLevel.Warn);
         texture = Game1.content.Load<Texture2D>("Characters/Abigail");
+        path = "Characters/Abigail";
       }
       int fw = Math.Max(1, texture.Width / 4);
       int fh = Math.Max(1, texture.Height / 4);
 
-      var npc = Game1.getCharacterFromName(AssetInjection.NpcInternalId);
-      if (npc == null) {
-        _monitor.Log(
-            "NPC 资产未就绪：请确保 Content Patcher 包已安装，且 Portraits/Characters 资产存在。",
-            LogLevel.Warn);
-        return null;
-      }
+      var npc = new CustomCompanion(texture, _frameIntervalMs);
       npc.position.Value = pos;
       npc.currentLocation = location;
-      npc.Name = AssetInjection.NpcInternalId;
-      npc.farmerPassesThrough = true;
-      npc.speed = 2;
       npc.faceDirection(2);
-
-      var key = AssetInjection.RegisterRuntimeTexture(texture);
-      npc.Sprite.LoadTexture(key, syncTextureName: true);
-      npc.Sprite.SpriteWidth = fw;
-      npc.Sprite.SpriteHeight = fh;
-      npc.Sprite.sourceRect = new Rectangle(0, 0, fw, fh);
-
+      npc.Name = AssetInjection.NpcInternalId;
+      npc.displayName = AssetInjection.NpcDisplayName;
+      try {
+        var fallback = Game1.content.Load<Texture2D>("Portraits/Abigail");
+        if (fallback != null)
+          npc.Portrait = fallback;
+      } catch {
+      }
+      if (!string.IsNullOrEmpty(path))
+        npc.modData["TprNou.sdv.mods.StardewPoke.Texture"] = path;
       location.addCharacter(npc);
       return npc;
     }
@@ -65,29 +68,29 @@ namespace StardewPoke {
       }
     }
 
-    private Texture2D LoadRandomTexture() {
+    private (Texture2D texture, string path) LoadRandomTexture() {
       try {
         if (!Directory.Exists(_charactersDir))
-          return null;
+          return (null, null);
         var files = Directory.EnumerateFiles(_charactersDir)
                         .Where(p => p.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
                                     p.EndsWith(".xnb", StringComparison.OrdinalIgnoreCase))
                         .ToList();
         if (files.Count == 0)
-          return null;
+          return (null, null);
         var pick = files[_rng.Next(files.Count)];
         if (pick.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) {
           using var fs = File.OpenRead(pick);
-          return Texture2D.FromStream(Game1.graphics.GraphicsDevice, fs);
+          return (Texture2D.FromStream(Game1.graphics.GraphicsDevice, fs), pick);
         } else {
           var dir = Path.GetDirectoryName(pick);
           var name = Path.GetFileNameWithoutExtension(pick);
           using var cm = new LocalizedContentManager(Game1.content.ServiceProvider, dir);
-          return cm.Load<Texture2D>(name);
+          return (cm.Load<Texture2D>(name), pick);
         }
       } catch (Exception ex) {
         _monitor.Log($"加载随机行走图失败: {ex}", LogLevel.Warn);
-        return null;
+        return (null, null);
       }
     }
   }
