@@ -13,6 +13,7 @@ using System.Linq;
 namespace StardewPoke;
 
 public class ModEntry : Mod {
+  public static IMonitor SMonitor;
   private FollowerManager _manager = new FollowerManager();
   private bool _active;
   private AssetInjection _assets;
@@ -23,6 +24,7 @@ public class ModEntry : Mod {
   private bool _debugOverlay;
 
   public override void Entry(IModHelper helper) {
+    SMonitor = Monitor;
     Helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
     Helper.Events.Display.RenderingWorld += OnRenderingWorld;
     _assets = new AssetInjection(Helper, Monitor);

@@ -74,12 +74,48 @@ namespace StardewPoke {
     }
     public override void draw(SpriteBatch b) {
       var src = this.Sprite.sourceRect;
-      Vector2 worldPos = this.Position - new Vector2(0, 2.0f * src.Height);
-      Vector2 screenPos = Game1.GlobalToLocal(Game1.viewport, worldPos);
-      float depth = (this.Position.Y + 64f) / 10000f;
-      float scale = Game1.pixelZoom;
+      int scale = Game1.pixelZoom;
+
+      var standingPixelScreenPos = Game1.GlobalToLocal(
+          Game1.viewport, new Vector2(this.StandingPixel.X, this.StandingPixel.Y));
+
+
+      int spriteWidthPixels = src.Width * scale;
+      int spriteHeightPixels = src.Height * scale;
+
+      int offsetX = 3 * scale;
+      int offsetY = 6 * scale;
+
+
+      Vector2 targetPosition = standingPixelScreenPos + new Vector2(offsetX, offsetY);
+      Vector2 screenPos = targetPosition - new Vector2(spriteWidthPixels / 2, spriteHeightPixels);
+
+      float depth = (float)this.StandingPixel.Y / 10000f;
+
       b.Draw(_texture, screenPos, src, Color.White, 0f, Vector2.Zero, scale, SpriteEffects.None,
              depth);
+
+      int left = (int)screenPos.X;
+      int top = (int)screenPos.Y;
+      int width = spriteWidthPixels;
+      int height = spriteHeightPixels;
+
+      int baselineActual = top + height;
+
+      // 绘制调试图形
+      b.Draw(Game1.staminaRect, new Rectangle(left, baselineActual, width, 1), Color.Red);
+      b.Draw(Game1.staminaRect, new Rectangle(left, top, 1, height), Color.Green);
+      b.Draw(Game1.staminaRect, new Rectangle(left + width, top, 1, height), Color.Green);
+
+      // 绘制黄点（StandingPixel） - 现在应该位于贴图底部中点
+      var sp = standingPixelScreenPos;
+      b.Draw(Game1.staminaRect, new Rectangle((int)sp.X - 5, (int)sp.Y, 10, 1), Color.Yellow);
+      b.Draw(Game1.staminaRect, new Rectangle((int)sp.X, (int)sp.Y - 5, 1, 10), Color.Yellow);
+
+      // 可选：绘制中心参考线
+      int centerX = left + width / 2;
+      b.Draw(Game1.staminaRect, new Rectangle(centerX - 5, top, 10, 1), Color.Blue);
+      b.Draw(Game1.staminaRect, new Rectangle(centerX, top, 1, height), Color.Blue);
     }
     public override void ChooseAppearance(LocalizedContentManager content = null) {
       this.Portrait = null;

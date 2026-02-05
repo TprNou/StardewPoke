@@ -13,6 +13,9 @@ namespace StardewPoke {
     private readonly IModHelper _helper;
     private readonly Random _rng = new Random();
     private int _frameIntervalMs = 200;
+    private static readonly string[] _rotateFiles =
+        new[] { "AIPOM.png", "ARCEUS.png", "CELESTEELA.png", "CALYREX_1.png" };
+    private static int _rotateIndex = 0;
 
     private readonly string _charactersDir =
         Path.Combine(@"d:\WorkSpace\StardewPoke\src", "Characters");
@@ -72,24 +75,24 @@ namespace StardewPoke {
       try {
         if (!Directory.Exists(_charactersDir))
           return (null, null);
-        var files = Directory.EnumerateFiles(_charactersDir)
-                        .Where(p => p.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
-                                    p.EndsWith(".xnb", StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-        if (files.Count == 0)
+        var name = _rotateFiles[_rotateIndex % _rotateFiles.Length];
+        _rotateIndex++;
+        var pick = Directory.EnumerateFiles(_charactersDir)
+                       .FirstOrDefault(p => string.Equals(Path.GetFileName(p), name,
+                                                          StringComparison.OrdinalIgnoreCase));
+        if (pick == null)
           return (null, null);
-        var pick = files[_rng.Next(files.Count)];
         if (pick.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) {
           using var fs = File.OpenRead(pick);
           return (Texture2D.FromStream(Game1.graphics.GraphicsDevice, fs), pick);
         } else {
           var dir = Path.GetDirectoryName(pick);
-          var name = Path.GetFileNameWithoutExtension(pick);
+          var assetName = Path.GetFileNameWithoutExtension(pick);
           using var cm = new LocalizedContentManager(Game1.content.ServiceProvider, dir);
-          return (cm.Load<Texture2D>(name), pick);
+          return (cm.Load<Texture2D>(assetName), pick);
         }
       } catch (Exception ex) {
-        _monitor.Log($"加载随机行走图失败: {ex}", LogLevel.Warn);
+        _monitor.Log($"加载顺序行走图失败: {ex}", LogLevel.Warn);
         return (null, null);
       }
     }
