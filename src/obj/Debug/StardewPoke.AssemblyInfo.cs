@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("StardewPoke")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+29281ca144ac4d4f627a8e5b0fc313831ea7f91b")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+e9a87c7ea76112855c867e1194a1c35f26fb61f0")]
 [assembly: System.Reflection.AssemblyProductAttribute("StardewPoke")]
 [assembly: System.Reflection.AssemblyTitleAttribute("StardewPoke")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]
