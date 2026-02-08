@@ -11,8 +11,6 @@ namespace StardewPoke {
   public class SpriteMateSummoner {
     private readonly IMonitor _monitor;
     private readonly Random _rng = new Random();
-    private readonly string _charactersDir =
-        Path.Combine(@"d:\WorkSpace\StardewPoke\src", "Characters");
     private const string DataKey = "TprNou.sdv.mods.StardewPoke.Entity";
 
     public SpriteMateSummoner(IMonitor monitor) {
@@ -48,24 +46,8 @@ namespace StardewPoke {
 
     private Texture2D LoadRandomTexture() {
       try {
-        if (!Directory.Exists(_charactersDir))
-          return null;
-        var files = Directory.EnumerateFiles(_charactersDir)
-                        .Where(p => p.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ||
-                                    p.EndsWith(".xnb", StringComparison.OrdinalIgnoreCase))
-                        .ToList();
-        if (files.Count == 0)
-          return null;
-        var pick = files[_rng.Next(files.Count)];
-        if (pick.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) {
-          using var fs = File.OpenRead(pick);
-          return Texture2D.FromStream(Game1.graphics.GraphicsDevice, fs);
-        } else {
-          var dir = Path.GetDirectoryName(pick);
-          var name = Path.GetFileNameWithoutExtension(pick);
-          using var cm = new LocalizedContentManager(Game1.content.ServiceProvider, dir);
-          return cm.Load<Texture2D>(name);
-        }
+        var tex = ResourceCache.GetRandomCharacterTexture();
+        return tex;
       } catch (Exception ex) {
         _monitor.Log($"加载随机行走图失败: {ex}", LogLevel.Warn);
         return null;

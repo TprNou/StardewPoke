@@ -399,11 +399,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "D:\\WorkSpace\\StardewPoke\\src\\StardewPoke.csproj",
+      "projectUniqueName": "d:\\WorkSpace\\StardewPoke\\src\\StardewPoke.csproj",
       "projectName": "StardewPoke",
-      "projectPath": "D:\\WorkSpace\\StardewPoke\\src\\StardewPoke.csproj",
+      "projectPath": "d:\\WorkSpace\\StardewPoke\\src\\StardewPoke.csproj",
       "packagesPath": "C:\\Users\\Lenovo\\.nuget\\packages\\",
-      "outputPath": "D:\\WorkSpace\\StardewPoke\\src\\obj\\",
+      "outputPath": "d:\\WorkSpace\\StardewPoke\\src\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\Lenovo\\AppData\\Roaming\\NuGet\\NuGet.Config"

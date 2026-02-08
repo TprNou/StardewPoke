@@ -3,6 +3,8 @@ using System;
 using StardewModdingAPI;
 using StardewModdingAPI.Events;
 using StardewValley;
+using StardewValley.Menus;
+using HarmonyLib;
 using StardewValley.Monsters;
 using StardewValley.Pathfinding;
 using System.Collections.Generic;
@@ -16,6 +18,7 @@ namespace StardewPoke;
 
 public class ModEntry : Mod {
   public static IMonitor SMonitor;
+  public static ModEntry Instance;
   private FollowerManager _manager = new FollowerManager();
   private bool _active;
   private AssetInjection _assets;
@@ -26,11 +29,16 @@ public class ModEntry : Mod {
   private bool _debugOverlay;
   private ShowdownConsoleRunner _psConsole;
   private bool _autoRan;
+  private PokemonStorageManager _storage;
 
   public override void Entry(IModHelper helper) {
+    Instance = this;
     SMonitor = Monitor;
     Helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
+    Helper.Events.GameLoop.GameLaunched += OnGameLaunched;
     Helper.Events.Display.RenderingWorld += OnRenderingWorld;
+    Helper.Events.Display.WindowResized += OnWindowResized;
+    Helper.Events.Display.MenuChanged += OnMenuChanged;
     _assets = new AssetInjection(Helper, Monitor);
     _config = helper.ReadConfig<ModConfig>();
     _summoner = new NpcSummoner(Monitor, Helper);
@@ -42,7 +50,236 @@ public class ModEntry : Mod {
     Helper.Events.Multiplayer.ModMessageReceived += OnModMessageReceived;
     Helper.Events.GameLoop.Saving += OnSaving;
     Helper.Events.GameLoop.Saved += OnSaved;
+    Helper.Events.GameLoop.SaveLoaded += OnSaveLoaded;
     _psConsole = new ShowdownConsoleRunner(Helper, Monitor);
+    _storage = new PokemonStorageManager(Helper);
+    try {
+      var harmony = new Harmony(this.ModManifest.UniqueID);
+      harmony.Patch(
+        original: AccessTools.Method(typeof(GameMenu), nameof(GameMenu.getTabNumberFromName)),
+        prefix: new HarmonyMethod(typeof(ModEntry), nameof(GetTabNumberFromNamePrefix))
+      );
+      harmony.Patch(
+        original: AccessTools.Method(typeof(GameMenu), nameof(GameMenu.changeTab)),
+        prefix: new HarmonyMethod(typeof(ModEntry), nameof(ChangeTabPrefix)),
+        postfix: new HarmonyMethod(typeof(ModEntry), nameof(ChangeTabPostfix))
+      );
+      harmony.Patch(
+        original: AccessTools.Method(typeof(AnimalPage), nameof(AnimalPage.performHoverAction), new Type[]{typeof(int), typeof(int)}),
+        prefix: new HarmonyMethod(typeof(ModEntry), nameof(AnimalPagePerformHoverPrefix))
+      );
+      harmony.Patch(
+        original: AccessTools.Method(typeof(AnimalPage), nameof(AnimalPage.draw), new Type[]{typeof(Microsoft.Xna.Framework.Graphics.SpriteBatch)}),
+        prefix: new HarmonyMethod(typeof(ModEntry), nameof(AnimalPageDrawPrefix))
+      );
+      harmony.Patch(
+        original: AccessTools.Method(typeof(IClickableMenu), nameof(IClickableMenu.gameWindowSizeChanged), new Type[]{typeof(Rectangle), typeof(Rectangle)}),
+        postfix: new HarmonyMethod(typeof(ModEntry), nameof(GameWindowSizeChangedPostfix))
+      );
+    } catch (Exception ex) {
+      Monitor.Log($"Harmony初始化失败: {ex}", LogLevel.Warn);
+    }
+    Helper.ConsoleCommands.Add("poke.party", "显示当前玩家队伍信息", (name, args) => {
+      var who = Game1.player;
+      var party = _storage.GetParty(who);
+      Monitor.Log($"队伍({party.Party.Count}/{party.MaxSize}):", LogLevel.Info);
+      foreach (var p in party.Party) {
+        Monitor.Log($"- {p.Species} Lv{p.Level} Exp:{p.Experience}", LogLevel.Info);
+      }
+    });
+    Helper.ConsoleCommands.Add("poke.pc", "显示当前玩家PC存储信息", (name, args) => {
+      var who = Game1.player;
+      var pc = _storage.GetPC(who);
+      Monitor.Log($"PC存储({pc.Stored.Count}):", LogLevel.Info);
+      foreach (var p in pc.Stored) {
+        Monitor.Log($"- {p.Species} Lv{p.Level} Exp:{p.Experience}", LogLevel.Info);
+      }
+    });
+    Helper.ConsoleCommands.Add("poke.detail", "显示当前玩家队伍首位宝可梦的详细信息", (name, args) => {
+      var who = Game1.player;
+      var party = _storage.GetParty(who);
+      if (party.Party.Count == 0) {
+        Monitor.Log("队伍为空。", LogLevel.Info);
+        return;
+      }
+      var p = party.Party[0];
+      var dex = SpeciesDex.Get(p.Species);
+      string typeInfo = string.IsNullOrEmpty(p.Type2) ? p.Type1 : $"{p.Type1}/{p.Type2}";
+      string moves = string.Join("、", p.Moves?.ConvertAll(m => m.Name) ?? new System.Collections.Generic.List<string>());
+      string ivs = $"IV {p.IVs.HP}/{p.IVs.Attack}/{p.IVs.Defense}/{p.IVs.SpAttack}/{p.IVs.SpDefense}/{p.IVs.Speed}";
+      string evs = $"EV {p.EVs.HP}/{p.EVs.Attack}/{p.EVs.Defense}/{p.EVs.SpAttack}/{p.EVs.SpDefense}/{p.EVs.Speed}";
+      string baseStats = dex != null ? $"种族值 {dex.BaseStats.HP}/{dex.BaseStats.Attack}/{dex.BaseStats.Defense}/{dex.BaseStats.SpAttack}/{dex.BaseStats.SpDefense}/{dex.BaseStats.Speed}" : "种族值 未知";
+      int CalcHP(int b, int iv, int ev, int lv) { return (int)Math.Floor((2 * b + iv + Math.Floor(ev / 4.0)) * lv / 100.0) + lv + 10; }
+      int CalcOther(int b, int iv, int ev, int lv, double natureMul = 1.0) { return (int)Math.Floor((Math.Floor((2 * b + iv + Math.Floor(ev / 4.0)) * lv / 100.0) + 5) * natureMul); }
+      int hp=0,atk=0,def=0,spa=0,spd=0,spe=0;
+      if (dex != null) {
+        hp = CalcHP(dex.BaseStats.HP, p.IVs.HP, p.EVs.HP, p.Level);
+        atk = CalcOther(dex.BaseStats.Attack, p.IVs.Attack, p.EVs.Attack, p.Level);
+        def = CalcOther(dex.BaseStats.Defense, p.IVs.Defense, p.EVs.Defense, p.Level);
+        spa = CalcOther(dex.BaseStats.SpAttack, p.IVs.SpAttack, p.EVs.SpAttack, p.Level);
+        spd = CalcOther(dex.BaseStats.SpDefense, p.IVs.SpDefense, p.EVs.SpDefense, p.Level);
+        spe = CalcOther(dex.BaseStats.Speed, p.IVs.Speed, p.EVs.Speed, p.Level);
+      }
+      Monitor.Log($"名称：{p.Species} Lv{p.Level}", LogLevel.Info);
+      Monitor.Log($"属性：{typeInfo} 性格：{p.Nature} 性别：{p.Gender}", LogLevel.Info);
+      Monitor.Log($"{baseStats}", LogLevel.Info);
+      Monitor.Log($"{ivs}", LogLevel.Info);
+      Monitor.Log($"{evs}", LogLevel.Info);
+      if (dex != null) Monitor.Log($"实数值 {hp}/{atk}/{def}/{spa}/{spd}/{spe}", LogLevel.Info);
+      Monitor.Log($"技能：{moves}", LogLevel.Info);
+    });
+    Helper.ConsoleCommands.Add("poke.backup.save", "执行立即备份", (name, args) => {
+      _storage.Backup();
+      Monitor.Log("备份完成", LogLevel.Alert);
+    });
+    Helper.ConsoleCommands.Add("poke.backup.restore", "从备份恢复当前存档数据", (name, args) => {
+      bool ok = _storage.RestoreLatest();
+      Monitor.Log(ok ? "恢复成功" : "未发现备份或恢复失败", ok ? LogLevel.Alert : LogLevel.Warn);
+    });
+  }
+  private void OnGameLaunched(object sender, GameLaunchedEventArgs e) {
+    try {
+      ResourceCache.Preload(Helper);
+      Monitor.Log("资源已预加载。", LogLevel.Trace);
+    } catch {}
+  }
+  private void OnMenuChanged(object sender, MenuChangedEventArgs e) {
+    if (e.NewMenu is GameMenu gm) {
+      try {
+        if (!gm.tabs.Any(t => t.name == "catalogue") && !gm.pages.Any(p => p is PokemonPartyPage)) {
+          int insertIndex = 3;
+          var page = new PokemonPartyPage(gm.xPositionOnScreen, gm.yPositionOnScreen, gm.width, gm.height, _storage, Game1.player);
+          gm.pages.Insert(insertIndex, page);
+          int baseX = gm.xPositionOnScreen + 256;
+          var tab = new ClickableComponent(new Rectangle(baseX, gm.yPositionOnScreen + IClickableMenu.tabYPositionRelativeToMenuY + 64, 64, 64), "catalogue", "队伍");
+          gm.tabs.Insert(insertIndex, tab);
+          RecomputeTabs(gm);
+          page.SyncWith(gm);
+        }
+      } catch (Exception ex) {
+        Monitor.Log($"插入队伍页面失败: {ex}", LogLevel.Warn);
+      }
+    }
+  }
+  public static bool GetTabNumberFromNamePrefix(GameMenu __instance, string name, ref int __result) {
+    int idx = __instance.tabs.FindIndex(t => t.name == name);
+    if (idx >= 0) { __result = idx; return false; }
+    return true;
+  }
+  public static void ChangeTabPostfix(GameMenu __instance) {
+    var page = __instance.GetCurrentPage();
+    if (page is MapPage) {
+      __instance.invisible = true;
+      __instance.width = 800 + IClickableMenu.borderWidth * 2 + 128;
+      __instance.initializeUpperRightCloseButton();
+    } else {
+      __instance.invisible = false;
+      __instance.width = 800 + IClickableMenu.borderWidth * 2;
+      __instance.initializeUpperRightCloseButton();
+    }
+    try {
+      EnsureCatalogueTab(__instance);
+      RecomputeTabs(__instance);
+      var pokePage = __instance.pages.OfType<PokemonPartyPage>().FirstOrDefault();
+      pokePage?.SyncWith(__instance);
+    } catch { }
+  }
+  public static void ChangeTabPrefix(GameMenu __instance, ref int whichTab) {
+    int count = __instance.tabs?.Count ?? 0;
+    if (count <= 0) {
+      whichTab = 0;
+      return;
+    }
+    if (whichTab < 0) whichTab = 0;
+    if (whichTab >= count) whichTab = count - 1;
+  }
+  private static void EnsureAnimalPageInit(AnimalPage ap) {
+    var upBtnField = AccessTools.Field(typeof(AnimalPage), "upButton");
+    var downBtnField = AccessTools.Field(typeof(AnimalPage), "downButton");
+    var spritesField = AccessTools.Field(typeof(AnimalPage), "sprites");
+    var up = upBtnField.GetValue(ap);
+    var down = downBtnField.GetValue(ap);
+    var sprites = spritesField.GetValue(ap) as System.Collections.IList;
+    if (up == null || down == null || sprites == null || sprites.Count == 0) {
+      try {
+        AccessTools.Method(typeof(AnimalPage), "init")?.Invoke(ap, null);
+      } catch { }
+    }
+  }
+  public static void AnimalPagePerformHoverPrefix(AnimalPage __instance, int x, int y) {
+    EnsureAnimalPageInit(__instance);
+  }
+  public static void AnimalPageDrawPrefix(AnimalPage __instance, Microsoft.Xna.Framework.Graphics.SpriteBatch b) {
+    EnsureAnimalPageInit(__instance);
+  }
+  private static void RecomputeTabs(GameMenu gm) {
+    for (int i = 0; i < gm.tabs.Count; i++) {
+      int x = gm.xPositionOnScreen + 64 * (i + 1);
+      int y = gm.yPositionOnScreen + IClickableMenu.tabYPositionRelativeToMenuY + 64;
+      gm.tabs[i].bounds = new Rectangle(x, y, 64, 64);
+    }
+  }
+  private void OnWindowResized(object sender, StardewModdingAPI.Events.WindowResizedEventArgs e) {
+    if (Game1.activeClickableMenu is GameMenu gm) {
+      try {
+        var curr = gm.GetCurrentPage();
+        if (curr is MapPage) {
+          gm.invisible = true;
+          gm.width = 800 + IClickableMenu.borderWidth * 2 + 128;
+          gm.initializeUpperRightCloseButton();
+        } else {
+          gm.invisible = false;
+          gm.width = 800 + IClickableMenu.borderWidth * 2;
+          gm.initializeUpperRightCloseButton();
+        }
+        int baseX = Game1.uiViewport.Width / 2 - (gm.width) / 2;
+        int baseY = Game1.uiViewport.Height / 2 - (gm.height) / 2;
+        gm.xPositionOnScreen = baseX;
+        gm.yPositionOnScreen = baseY;
+        EnsureCatalogueTab(gm);
+        RecomputeTabs(gm);
+        var pokePage = gm.pages.OfType<PokemonPartyPage>().FirstOrDefault();
+        pokePage?.SyncWith(gm);
+      } catch { }
+    }
+  }
+  private static void EnsureCatalogueTab(GameMenu gm) {
+    bool hasTab = gm.tabs.Any(t => t.name == "catalogue");
+    bool hasPage = gm.pages.Any(p => p is PokemonPartyPage);
+    if (!hasPage) {
+      var page = new PokemonPartyPage(gm.xPositionOnScreen, gm.yPositionOnScreen, gm.width, gm.height, Instance.GetStorage(), Game1.player);
+      int idx = Math.Min(3, gm.pages.Count);
+      gm.pages.Insert(idx, page);
+    }
+    if (!hasTab) {
+      int idx = Math.Min(3, gm.tabs.Count);
+      var tab = new ClickableComponent(new Rectangle(gm.xPositionOnScreen + 64 * (idx + 1), gm.yPositionOnScreen + IClickableMenu.tabYPositionRelativeToMenuY + 64, 64, 64), "catalogue", "队伍");
+      gm.tabs.Insert(idx, tab);
+    }
+  }
+  public static void GameWindowSizeChangedPostfix(IClickableMenu __instance, Rectangle oldBounds, Rectangle newBounds) {
+    if (__instance is GameMenu gm) {
+      try {
+        var curr = gm.GetCurrentPage();
+        if (curr is MapPage) {
+          gm.invisible = true;
+          gm.width = 800 + IClickableMenu.borderWidth * 2 + 128;
+          gm.initializeUpperRightCloseButton();
+        } else {
+          gm.invisible = false;
+          gm.width = 800 + IClickableMenu.borderWidth * 2;
+          gm.initializeUpperRightCloseButton();
+        }
+        EnsureCatalogueTab(gm);
+        RecomputeTabs(gm);
+        var pokePage = gm.pages.OfType<PokemonPartyPage>().FirstOrDefault();
+        pokePage?.SyncWith(gm);
+      } catch { }
+    }
+  }
+  public PokemonStorageManager GetStorage() => _storage;
+  private void OnSaveLoaded(object sender, SaveLoadedEventArgs e) {
+    _storage?.Load();
   }
 
   private void OnUpdateTicked(object sender, UpdateTickedEventArgs e) {
@@ -108,8 +345,77 @@ public class ModEntry : Mod {
           _summonCooldown = 10;
           break;
         }
+        if (id == 388 || id == 709) {
+          StartWildBattle(player);
+          break;
+        }
       }
     }
+  }
+  private void StartWildBattle(Farmer player) {
+    var partyData = _storage.GetParty(player);
+    var pList = new List<Pokemon>();
+    if (partyData.Party.Count == 0) {
+      pList.Add(PokemonFactory.Create("Pikachu", 5));
+    } else {
+      foreach (var inst in partyData.Party) {
+        var p = ConvertStored(inst);
+        if (p != null) pList.Add(p);
+      }
+    }
+    var rng = new Random();
+    var wildSpecies = Catalogs.Species.Values.ElementAt(rng.Next(Catalogs.Species.Count));
+    var wild = PokemonFactory.Create(wildSpecies.Name, Math.Max(3, (pList.Count > 0 ? pList[0].Level : 5)));
+    var battle = BattleBuilder.Pvp1v1(pList, new List<Pokemon> { wild }, true, true, BattleGameType.Singles);
+    Game1.activeClickableMenu = new BattleMenu(battle, () => { });
+  }
+  private static PokeType ParseType(string s) {
+    if (string.IsNullOrWhiteSpace(s)) return PokeType.Normal;
+    if (Enum.TryParse<PokeType>(s, true, out var t)) return t;
+    return PokeType.Normal;
+  }
+  private static Pokemon ConvertStored(PokemonInstance inst) {
+    if (inst == null || string.IsNullOrWhiteSpace(inst.Species)) return null;
+    if (!Catalogs.Species.TryGetValue(inst.Species, out var sp)) {
+      sp = new PokemonSpecies { Name = inst.Species, Type1 = ParseType(inst.Type1), Type2 = string.IsNullOrWhiteSpace(inst.Type2) ? null : ParseType(inst.Type2) };
+    }
+    var p = new Pokemon {
+      Species = sp,
+      Level = Math.Max(1, inst.Level),
+      Gender = string.IsNullOrWhiteSpace(inst.Gender) ? "M" : inst.Gender,
+      Status = inst.Status,
+      BallType = inst.BallType,
+      IVs = new IVs {
+        HP = inst.IVs?.HP ?? 0, Attack = inst.IVs?.Attack ?? 0, Defense = inst.IVs?.Defense ?? 0, SpAttack = inst.IVs?.SpAttack ?? 0, SpDefense = inst.IVs?.SpDefense ?? 0, Speed = inst.IVs?.Speed ?? 0
+      },
+      EVs = new EVs {
+        HP = inst.EVs?.HP ?? 0, Attack = inst.EVs?.Attack ?? 0, Defense = inst.EVs?.Defense ?? 0, SpAttack = inst.EVs?.SpAttack ?? 0, SpDefense = inst.EVs?.SpDefense ?? 0, Speed = inst.EVs?.Speed ?? 0
+      },
+      Nature = new Nature { Name = inst.Nature },
+      Ability = new Ability { Name = "Unknown" }
+    };
+    p.Id = inst.Id;
+    p.MoveSet.Moves.Clear();
+    foreach (var m in inst.Moves ?? new System.Collections.Generic.List<MoveData>()) {
+      if (m == null || string.IsNullOrWhiteSpace(m.Name)) continue;
+      if (Catalogs.Moves.TryGetValue(m.Name, out var mv)) {
+        var maxpp = m.PP > 0 ? m.PP : mv.MaxPP;
+        p.MoveSet.Moves.Add(new Move { Name = mv.Name, Type = mv.Type, Power = mv.Power, IsSpecial = mv.IsSpecial, MaxPP = maxpp, CurrentPP = maxpp });
+      } else {
+        ModEntry.SMonitor?.Log($"未识别的技能: {m.Name}", LogLevel.Warn);
+      }
+    }
+    if (p.MoveSet.Moves.Count == 0) {
+      foreach (var id in sp.Learnset) {
+        if (Catalogs.Moves.TryGetValue(id, out var mv)) {
+          p.MoveSet.Moves.Add(new Move { Name = mv.Name, Type = mv.Type, Power = mv.Power, IsSpecial = mv.IsSpecial, MaxPP = mv.MaxPP, CurrentPP = mv.MaxPP });
+          if (p.MoveSet.Moves.Count >= 4) break;
+        }
+      }
+    }
+    p.MaxHealth = PokemonFactory.CalculateStat(sp.BaseHP > 0 ? sp.BaseHP : 50, p.IVs.HP, p.EVs.HP, p.Level, true);
+    p.CurrentHealth = Math.Min(Math.Max(1, inst.CurrentHP), p.MaxHealth);
+    return p;
   }
 
   private void OnObjectsChanged(object sender, ObjectListChangedEventArgs e) {}
@@ -194,24 +500,74 @@ public class ModEntry : Mod {
         loc.characters.Remove(c);
       }
     }
+    _storage?.Save();
   }
-  private void OnSaved(object sender, SavedEventArgs e) {}
+  private void OnSaved(object sender, SavedEventArgs e) {
+    _storage?.Backup();
+  }
   private void OnModMessageReceived(object sender, ModMessageReceivedEventArgs e) {
-    if (e.Type != "CompanionAnim")
-      return;
-    var states = e.ReadAs<List<AnimState>>();
-    foreach (var st in states) {
-      var loc = Game1.getLocationFromName(st.LocationName);
-      if (loc == null)
-        continue;
-      foreach (var c in loc.characters) {
-        if (c is CustomCompanion cc) {
-          var tile = cc.Tile.ToPoint();
-          if (tile.X == st.TileX && tile.Y == st.TileY) {
-            cc.ApplyAnimationSync(st.Frame, st.Row);
+    if (e.Type == "CompanionAnim") {
+      var states = e.ReadAs<List<AnimState>>();
+      foreach (var st in states) {
+        var loc = Game1.getLocationFromName(st.LocationName);
+        if (loc == null)
+          continue;
+        foreach (var c in loc.characters) {
+          if (c is CustomCompanion cc) {
+            var tile = cc.Tile.ToPoint();
+            if (tile.X == st.TileX && tile.Y == st.TileY) {
+              cc.ApplyAnimationSync(st.Frame, st.Row);
+            }
           }
         }
       }
+      return;
+    }
+    if (e.Type == "PokeCapture" && Game1.IsMasterGame) {
+      var msg = e.ReadAs<CaptureMsg>();
+      var loc = Game1.getLocationFromName(msg.LocationName);
+      if (loc != null) {
+        CustomCompanion found = null;
+        foreach (var c in loc.characters) {
+          if (c is CustomCompanion cc) {
+            var tile = cc.Tile.ToPoint();
+            if (tile.X == msg.TileX && tile.Y == msg.TileY) {
+              found = cc;
+              break;
+            }
+          }
+        }
+        var who = Game1.GetPlayer(msg.PlayerId, onlyOnline: true) ?? Game1.MasterPlayer;
+        if (who != null) {
+          var inst = new PokemonInstance { Id = Guid.NewGuid(), Species = msg.Species, Level = 5, Experience = 0, Moves = new List<MoveData>() };
+          bool added = _storage.TryAddToParty(who, inst);
+          if (!added)
+            _storage.AddToPC(who, inst);
+          _storage.Save();
+        }
+        if (found != null)
+          loc.characters.Remove(found);
+      }
+      return;
+    }
+    if (e.Type == "PokeRelease" && Game1.IsMasterGame) {
+      var msg = e.ReadAs<CaptureMsg>();
+      var loc = Game1.getLocationFromName(msg.LocationName);
+      if (loc != null) {
+        CustomCompanion found = null;
+        foreach (var c in loc.characters) {
+          if (c is CustomCompanion cc) {
+            var tile = cc.Tile.ToPoint();
+            if (tile.X == msg.TileX && tile.Y == msg.TileY) {
+              found = cc;
+              break;
+            }
+          }
+        }
+        if (found != null)
+          loc.characters.Remove(found);
+      }
+      return;
     }
   }
   private class AnimState {
@@ -220,5 +576,12 @@ public class ModEntry : Mod {
     public int TileY { get; set; }
     public int Frame { get; set; }
     public int Row { get; set; }
+  }
+  public class CaptureMsg {
+    public string Species { get; set; }
+    public string LocationName { get; set; }
+    public int TileX { get; set; }
+    public int TileY { get; set; }
+    public long PlayerId { get; set; }
   }
 }

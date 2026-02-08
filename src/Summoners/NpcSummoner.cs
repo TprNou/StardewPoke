@@ -18,7 +18,7 @@ namespace StardewPoke {
     private static int _rotateIndex = 0;
 
     private readonly string _charactersDir =
-        Path.Combine(@"d:\WorkSpace\StardewPoke\src", "Characters");
+        Path.Combine(ModEntry.Instance?.Helper?.DirectoryPath ?? "", "Characters");
 
     public NpcSummoner(IMonitor monitor, IModHelper helper) {
       _monitor = monitor;
@@ -33,10 +33,12 @@ namespace StardewPoke {
       var pick = LoadRandomTexture();
       Texture2D texture = pick.texture;
       string path = pick.path;
+      string species = null;
       if (texture == null) {
         _monitor.Log("未找到有效行走图，使用默认游戏贴图 Characters/Abigail", LogLevel.Warn);
         texture = Game1.content.Load<Texture2D>("Characters/Abigail");
         path = "Characters/Abigail";
+        species = "ABIGAIL";
       }
       int fw = Math.Max(1, texture.Width / 4);
       int fh = Math.Max(1, texture.Height / 4);
@@ -55,6 +57,18 @@ namespace StardewPoke {
       }
       if (!string.IsNullOrEmpty(path))
         npc.modData["TprNou.sdv.mods.StardewPoke.Texture"] = path;
+      if (species == null && !string.IsNullOrEmpty(path)) {
+        var name = System.IO.Path.GetFileNameWithoutExtension(path);
+        species = name?.ToUpperInvariant();
+      }
+      if (!string.IsNullOrEmpty(species))
+        npc.modData["TprNou.sdv.mods.StardewPoke.Species"] = species;
+      try {
+        var level = Game1.random.Next(3, 20);
+        var inst = SpeciesDex.GenerateDefault(species ?? "UNKNOWN", level);
+        var json = System.Text.Json.JsonSerializer.Serialize(inst);
+        npc.modData["TprNou.sdv.mods.StardewPoke.PokemonInstance"] = json;
+      } catch { }
       location.addCharacter(npc);
       return npc;
     }
@@ -73,24 +87,12 @@ namespace StardewPoke {
 
     private (Texture2D texture, string path) LoadRandomTexture() {
       try {
-        if (!Directory.Exists(_charactersDir))
-          return (null, null);
         var name = _rotateFiles[_rotateIndex % _rotateFiles.Length];
         _rotateIndex++;
-        var pick = Directory.EnumerateFiles(_charactersDir)
-                       .FirstOrDefault(p => string.Equals(Path.GetFileName(p), name,
-                                                          StringComparison.OrdinalIgnoreCase));
-        if (pick == null)
-          return (null, null);
-        if (pick.EndsWith(".png", StringComparison.OrdinalIgnoreCase)) {
-          using var fs = File.OpenRead(pick);
-          return (Texture2D.FromStream(Game1.graphics.GraphicsDevice, fs), pick);
-        } else {
-          var dir = Path.GetDirectoryName(pick);
-          var assetName = Path.GetFileNameWithoutExtension(pick);
-          using var cm = new LocalizedContentManager(Game1.content.ServiceProvider, dir);
-          return (cm.Load<Texture2D>(assetName), pick);
+        if (ResourceCache.TryGetCharacterTexture(name, out var tex, out var path)) {
+          return (tex, path);
         }
+        return (ResourceCache.GetRandomCharacterTexture(), null);
       } catch (Exception ex) {
         _monitor.Log($"加载顺序行走图失败: {ex}", LogLevel.Warn);
         return (null, null);
