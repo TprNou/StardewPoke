@@ -240,6 +240,7 @@ namespace StardewPoke {
     public async Task<string> StartBattleAsync(string format, string p1Id, string team1, string p2Id, string team2) {
       try {
         Start();
+        _engine.Execute("global.__stop = true;");
         _engine.Execute(@"
 function __get(obj, name){ var d = Object.getOwnPropertyDescriptor(obj, name); return d && d.get ? d.get() : obj[name]; }
 var BSmod = __require('./sim/battle-stream.js');
@@ -249,31 +250,43 @@ if (!(typeof BS === 'function')) { var simRaw = __require('./sim/index.js'); BS 
 if (!(typeof BS === 'function')) { throw new Error('BattleStream ctor not found'); }
 var __bs = new BS();
 var __streams = getP(__bs);
+global.__stop = false;
 ");
         dynamic bs = _engine.Script.__bs;
         dynamic streams = _engine.Script.__streams;
         _engine.Execute(@"
 global.__out = [];
-try { var m = __require('ts-chacha20'); (global.__out=global.__out||[]).push('dbg chacha:' + (typeof m) + ' ctor:' + (typeof m.Chacha20)); } catch(e) { (global.__out=global.__out||[]).push('dbg chacha require error:' + e); }
-function __tap(s){
-  try {
-    if (s && typeof s.on === 'function') {
-      s.on('data', function(m){ (global.__out = global.__out || []).push(String(m)); });
-    }
-  } catch(e) { (global.__out = global.__out || []).push('error ' + e); }
-}
-__tap(__streams.omniscient);
-__tap(__streams.p1);
-__tap(__streams.p2);
 (async () => {
   try {
-    while (true) {
+    while (!global.__stop) {
       var m = await __streams.omniscient.read();
       if (!m) break;
-      (global.__out = global.__out || []).push(String(m));
+      // (global.__out = global.__out || []).push(String(m));
+    }
+  } catch (e) {
+    // (global.__out = global.__out || []).push('error ' + e);
+  }
+})();
+(async () => {
+  try {
+    while (!global.__stop) {
+      var m = await __streams.p1.read();
+      if (!m) break;
+      (global.__out = global.__out || []).push('p1|' + String(m));
     }
   } catch (e) {
     (global.__out = global.__out || []).push('error ' + e);
+  }
+})();
+(async () => {
+  try {
+    while (!global.__stop) {
+      var m = await __streams.p2.read();
+      if (!m) break;
+      // (global.__out = global.__out || []).push('p2|' + String(m));
+    }
+  } catch (e) {
+    // (global.__out = global.__out || []).push('error ' + e);
   }
 })();
 ");
@@ -283,9 +296,9 @@ __tap(__streams.p2);
         var spec = new { formatid = format };
         var p1spec = new { name = p1Id, team = team1 };
         var p2spec = new { name = p2Id, team = team2 };
-        string msg = $">start {JsonSerializer.Serialize(spec)}\n>player p1 {JsonSerializer.Serialize(p1spec)}\n>player p2 {JsonSerializer.Serialize(p2spec)}\n";
-        streams.omniscient.write(msg);
-        streams.omniscient.write("\n");
+        streams.omniscient.write($">start {JsonSerializer.Serialize(spec)}\n");
+        streams.omniscient.write($">player p1 {JsonSerializer.Serialize(p1spec)}\n");
+        streams.omniscient.write($">player p2 {JsonSerializer.Serialize(p2spec)}\n");
         OnEvent?.Invoke(JsonDocument.Parse("{\"event\":\"battle_started\"}").RootElement);
         TapOutputs(battleId);
         await Task.Delay(100);
@@ -306,6 +319,7 @@ __tap(__streams.p2);
     public void End(string battleId) {
       _battles.Remove(battleId);
       _battleStreams.Remove(battleId);
+      try { _engine.Execute("global.__stop = true;"); } catch {}
     }
   }
 }

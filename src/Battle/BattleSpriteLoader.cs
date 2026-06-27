@@ -21,27 +21,29 @@ namespace StardewPoke {
       var file2 = Path.Combine(dir, $"{(species ?? "000").ToUpperInvariant()}.png");
       if (File.Exists(file2)) return file2;
       var file3 = Path.Combine(dir, "000.png");
-      return file3;
+      if (File.Exists(file3)) return file3;
+      return null;
     }
     public static Texture2D Get(string side, string charId, string species) {
       var key = $"{side}:{charId}:{species}".ToUpperInvariant();
       if (Cache.TryGetValue(key, out var tex)) return tex;
       var dir = side.Equals("Back", StringComparison.OrdinalIgnoreCase) ? Path.Combine(ResourcesDir, "Back") : Path.Combine(ResourcesDir, "Front");
+      if (!Directory.Exists(dir)) {
+        ModEntry.SMonitor?.Log($"Sprite directory missing: {dir}", StardewModdingAPI.LogLevel.Warn);
+        return null;
+      }
       var file = ResolveFile(dir, charId, species);
+      if (file == null) {
+        ModEntry.SMonitor?.Log($"Sprite file missing for {charId}/{species} in {dir}", StardewModdingAPI.LogLevel.Warn);
+        return null;
+      }
       try {
         tex = LoadFromFile(file);
         Cache[key] = tex;
         return tex;
       } catch (Exception ex) {
         ModEntry.SMonitor?.Log($"贴图加载失败: {file}, {ex.Message}", StardewModdingAPI.LogLevel.Warn);
-        try {
-          var fallback = Path.Combine(dir, "000.png");
-          tex = LoadFromFile(fallback);
-          Cache[key] = tex;
-          return tex;
-        } catch {
-          return null;
-        }
+        return null;
       }
     }
     public static Task<Texture2D> GetAsync(string side, string charId, string species) {

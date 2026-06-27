@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using StardewModdingAPI;
+using StardewPoke.I18n;
 
 namespace StardewPoke {
   public class ShowdownConsoleRunner {
@@ -10,24 +11,24 @@ namespace StardewPoke {
     private string _currentBattleId;
     public string CurrentBattleId => _currentBattleId;
 
-    public ShowdownConsoleRunner(IModHelper helper, IMonitor monitor) {
+    public ShowdownConsoleRunner(IModHelper helper, IMonitor monitor, TranslationService translationService) {
       _helper = helper;
       _monitor = monitor;
       var baseDir = System.IO.Path.Combine(helper.DirectoryPath, "showdown");
-      _service = new ShowdownService(baseDir);
+      _service = new ShowdownService(baseDir, translationService);
       _service.OnEvent += OnShowdownEvent;
       RegisterCommands();
     }
 
     private void RegisterCommands() {
       _helper.ConsoleCommands.Add("ps-start",
-                                  "ps-start <format> <p1> <team1> <p2> <team2>  启动一场对战",
+                                  "ps-start <format> <p1> <team1> <p2> <team2>  Start a battle",
                                   OnStart);
       _helper.ConsoleCommands.Add("ps-choose",
-                                  "ps-choose <battleId?> <player> <choice>  为玩家选择操作",
+                                  "ps-choose <battleId?> <player> <choice>  Choose action for player",
                                   OnChoose);
-      _helper.ConsoleCommands.Add("ps-end", "ps-end <battleId?>  结束当前/指定对战", OnEnd);
-      _helper.ConsoleCommands.Add("ps-lang", "ps-lang <zh|en>  设置输出语言", OnLang);
+      _helper.ConsoleCommands.Add("ps-end", "ps-end <battleId?>  End current/specified battle", OnEnd);
+      _helper.ConsoleCommands.Add("ps-lang", "ps-lang <zh|en>  Set output language", OnLang);
     }
 
     public async Task<string> StartBattleAsync(string format, string p1, string team1, string p2, string team2) {
@@ -53,7 +54,7 @@ namespace StardewPoke {
     private void OnShowdownEvent(ShowdownEvent e) {
       switch (e.Type) {
         case ShowdownEventType.Started:
-          _monitor.Log("PS: 对战已创建", LogLevel.Info);
+          _monitor.Log("PS: Battle created", LogLevel.Info);
           break;
         case ShowdownEventType.Move:
         case ShowdownEventType.Damage:
@@ -72,7 +73,7 @@ namespace StardewPoke {
 
     private void OnStart(string name, string[] args) {
       if (args.Length < 5) {
-        _monitor.Log("用法: ps-start <format> <p1> <team1> <p2> <team2>", LogLevel.Warn);
+        _monitor.Log("Usage: ps-start <format> <p1> <team1> <p2> <team2>", LogLevel.Warn);
         return;
       }
       string format = args[0];
@@ -87,14 +88,14 @@ namespace StardewPoke {
           _currentBattleId = await _service.StartBattleAsync(format, p1, team1, p2, team2);
           _monitor.Log($"PS: battleId={_currentBattleId}", LogLevel.Info);
         } catch (Exception ex) {
-          _monitor.Log($"启动对战失败: {ex.Message}", LogLevel.Error);
+          _monitor.Log($"Failed to start battle: {ex.Message}", LogLevel.Error);
         }
       });
     }
 
     private void OnChoose(string name, string[] args) {
       if (args.Length < 2) {
-        _monitor.Log("用法: ps-choose <battleId?> <player> <choice>", LogLevel.Warn);
+        _monitor.Log("Usage: ps-choose <battleId?> <player> <choice>", LogLevel.Warn);
         return;
       }
       string battleId;
@@ -125,6 +126,10 @@ namespace StardewPoke {
     private void OnEnd(string name, string[] args) {
       _service.Stop();
       _monitor.Log("PS: 已停止对战服务", LogLevel.Info);
+      _currentBattleId = null;
+    }
+    public void Stop() {
+      _service.Stop();
       _currentBattleId = null;
     }
     private void OnLang(string name, string[] args) {

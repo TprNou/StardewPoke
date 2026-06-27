@@ -13,6 +13,7 @@ using Microsoft.Xna.Framework.Graphics;
 using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
+using StardewPoke.I18n;
 
 namespace StardewPoke;
 
@@ -30,6 +31,9 @@ public class ModEntry : Mod {
   private ShowdownConsoleRunner _psConsole;
   private bool _autoRan;
   private PokemonStorageManager _storage;
+  private ShowdownService _showdownService;
+  private BattleTextI18n _battleTextI18n;
+  private TranslationService _translationService;
 
   public override void Entry(IModHelper helper) {
     Instance = this;
@@ -51,8 +55,18 @@ public class ModEntry : Mod {
     Helper.Events.GameLoop.Saving += OnSaving;
     Helper.Events.GameLoop.Saved += OnSaved;
     Helper.Events.GameLoop.SaveLoaded += OnSaveLoaded;
-    _psConsole = new ShowdownConsoleRunner(Helper, Monitor);
+    Helper.Events.GameLoop.ReturnedToTitle += OnReturnedToTitle;
+    Helper.Events.Content.LocaleChanged += OnLocaleChanged;
     _storage = new PokemonStorageManager(Helper);
+    _battleTextI18n = new BattleTextI18n(Helper, Monitor);
+    _translationService = new TranslationService(Monitor, Helper);
+    _psConsole = new ShowdownConsoleRunner(Helper, Monitor, _translationService);
+    try {
+      var baseDir = System.IO.Path.Combine(Helper.DirectoryPath, "showdown");
+      _showdownService = new ShowdownService(baseDir, _translationService);
+      _showdownService.SetLanguage(GetLocale());
+      _showdownService.Start();
+    } catch { }
     try {
       var harmony = new Harmony(this.ModManifest.UniqueID);
       harmony.Patch(
@@ -77,12 +91,12 @@ public class ModEntry : Mod {
         postfix: new HarmonyMethod(typeof(ModEntry), nameof(GameWindowSizeChangedPostfix))
       );
     } catch (Exception ex) {
-      Monitor.Log($"Harmony初始化失败: {ex}", LogLevel.Warn);
+      Monitor.Log($"Harmony init failed: {ex}", LogLevel.Warn);
     }
-    Helper.ConsoleCommands.Add("poke.party", "显示当前玩家队伍信息", (name, args) => {
+    Helper.ConsoleCommands.Add("poke.party", "Show current party info", (name, args) => {
       var who = Game1.player;
       var party = _storage.GetParty(who);
-      Monitor.Log($"队伍({party.Party.Count}/{party.MaxSize}):", LogLevel.Info);
+      Monitor.Log($"Party({party.Party.Count}/{party.MaxSize}):", LogLevel.Info);
       foreach (var p in party.Party) {
         Monitor.Log($"- {p.Species} Lv{p.Level} Exp:{p.Experience}", LogLevel.Info);
       }
@@ -142,6 +156,17 @@ public class ModEntry : Mod {
       ResourceCache.Preload(Helper);
       Monitor.Log("资源已预加载。", LogLevel.Trace);
     } catch {}
+  }
+
+  private void OnLocaleChanged(object sender, StardewModdingAPI.Events.LocaleChangedEventArgs e) {
+    try {
+      _showdownService?.SetLanguage(GetLocale());
+    } catch { }
+  }
+
+  private string GetLocale() {
+    var locale = Helper?.Translation?.Locale;
+    return string.IsNullOrWhiteSpace(locale) ? "default" : locale;
   }
   private void OnMenuChanged(object sender, MenuChangedEventArgs e) {
     if (e.NewMenu is GameMenu gm) {
@@ -278,8 +303,22 @@ public class ModEntry : Mod {
     }
   }
   public PokemonStorageManager GetStorage() => _storage;
+  public ShowdownService GetShowdownService() => _showdownService;
+  public BattleText GetBattleText(string locale = null) => _battleTextI18n.Get(string.IsNullOrWhiteSpace(locale) ? GetLocale() : locale);
+  public TranslationService GetTranslationService() => _translationService;
   private void OnSaveLoaded(object sender, SaveLoadedEventArgs e) {
     _storage?.Load();
+    _summonCooldown = 0;
+    _active = false;
+    _manager.Clear();
+  }
+  private void OnReturnedToTitle(object sender, ReturnedToTitleEventArgs e) {
+    try {
+      _summonCooldown = 0;
+      _active = false;
+      _manager.Clear();
+      _psConsole?.Stop();
+    } catch {}
   }
 
   private void OnUpdateTicked(object sender, UpdateTickedEventArgs e) {
@@ -366,8 +405,7 @@ public class ModEntry : Mod {
     var rng = new Random();
     var wildSpecies = Catalogs.Species.Values.ElementAt(rng.Next(Catalogs.Species.Count));
     var wild = PokemonFactory.Create(wildSpecies.Name, Math.Max(3, (pList.Count > 0 ? pList[0].Level : 5)));
-    var battle = BattleBuilder.Pvp1v1(pList, new List<Pokemon> { wild }, true, true, BattleGameType.Singles);
-    Game1.activeClickableMenu = new BattleMenu(battle, () => { });
+    Game1.activeClickableMenu = new ShowdownBattleMenu(pList, wild);
   }
   private static PokeType ParseType(string s) {
     if (string.IsNullOrWhiteSpace(s)) return PokeType.Normal;
@@ -399,10 +437,11 @@ public class ModEntry : Mod {
     foreach (var m in inst.Moves ?? new System.Collections.Generic.List<MoveData>()) {
       if (m == null || string.IsNullOrWhiteSpace(m.Name)) continue;
       if (Catalogs.Moves.TryGetValue(m.Name, out var mv)) {
-        var maxpp = m.PP > 0 ? m.PP : mv.MaxPP;
-        p.MoveSet.Moves.Add(new Move { Name = mv.Name, Type = mv.Type, Power = mv.Power, IsSpecial = mv.IsSpecial, MaxPP = maxpp, CurrentPP = maxpp });
+        var pp = m.PP > 0 ? m.PP : mv.MaxPP;
+        p.MoveSet.Moves.Add(new Move { Name = mv.Name, MaxPP = pp, CurrentPP = pp });
       } else {
-        ModEntry.SMonitor?.Log($"未识别的技能: {m.Name}", LogLevel.Warn);
+        var pp = m.PP > 0 ? m.PP : 20;
+        p.MoveSet.Moves.Add(new Move { Name = m.Name, MaxPP = pp, CurrentPP = pp });
       }
     }
     if (p.MoveSet.Moves.Count == 0) {

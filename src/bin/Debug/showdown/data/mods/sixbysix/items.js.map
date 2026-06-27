@@ -1,7 +1,0 @@
-{
-  "version": 3,
-  "sources": ["../../../../data/mods/sixbysix/items.ts"],
-  "sourcesContent": ["export const Items: import('../../../sim/dex-items').ModdedItemDataTable = {\r\n\tcornerstonemask: {\r\n\t\tname: \"Cornerstone Mask\",\r\n\t\tspritenum: 758,\r\n\t\tfling: {\r\n\t\t\tbasePower: 60,\r\n\t\t},\r\n\t\tnum: 2406,\r\n\t\tgen: 9,\r\n\t\tdesc: \"No competitive use.\",\r\n\t},\r\n\thearthflamemask: {\r\n\t\tname: \"Hearthflame Mask\",\r\n\t\tspritenum: 760,\r\n\t\tfling: {\r\n\t\t\tbasePower: 60,\r\n\t\t},\r\n\t\tdesc: \"No competitive use.\",\r\n\t\tnum: 2408,\r\n\t\tgen: 9,\r\n\t},\r\n\twellspringmask: {\r\n\t\tname: \"Wellspring Mask\",\r\n\t\tspritenum: 759,\r\n\t\tfling: {\r\n\t\t\tbasePower: 60,\r\n\t\t},\r\n\t\tdesc: \"No competitive use.\",\r\n\t\tnum: 2407,\r\n\t\tgen: 9,\r\n\t},\r\n};\r\n"],
-  "mappings": ";;;;;;;;;;;;;;;;;;AAAA;AAAA;AAAA;AAAA;AAAA;AAAO,MAAM,QAA8D;AAAA,EAC1E,iBAAiB;AAAA,IAChB,MAAM;AAAA,IACN,WAAW;AAAA,IACX,OAAO;AAAA,MACN,WAAW;AAAA,IACZ;AAAA,IACA,KAAK;AAAA,IACL,KAAK;AAAA,IACL,MAAM;AAAA,EACP;AAAA,EACA,iBAAiB;AAAA,IAChB,MAAM;AAAA,IACN,WAAW;AAAA,IACX,OAAO;AAAA,MACN,WAAW;AAAA,IACZ;AAAA,IACA,MAAM;AAAA,IACN,KAAK;AAAA,IACL,KAAK;AAAA,EACN;AAAA,EACA,gBAAgB;AAAA,IACf,MAAM;AAAA,IACN,WAAW;AAAA,IACX,OAAO;AAAA,MACN,WAAW;AAAA,IACZ;AAAA,IACA,MAAM;AAAA,IACN,KAAK;AAAA,IACL,KAAK;AAAA,EACN;AACD;",
-  "names": []
-}

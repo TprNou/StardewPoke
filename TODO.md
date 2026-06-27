@@ -1,0 +1,31 @@
+# StardewPoke — Development TODO
+
+- [ ] Assign correct shadow size to Pokémon entities based on sprite size
+- [ ] Add proper collision for Pokémon entities
+- [ ] Add emotion interactions for Pokémon entities (happy, sad, etc.)
+- [ ] Fix pathfinding for Pokémon entities
+- [ ] Decide what determines Pokémon entity helping behavior (move, ability, nature, etc.)
+- [ ] Add Pokémon entity helping behavior
+- [ ] Add Pokémon data model
+- [ ] Add Pokémon-world items
+- [ ] Persist Pokémon data model
+- [ ] Pokémon following behavior: effects, mining assistance, battle assistance, etc.
+- [ ] Shiny Pokémon support
+- [ ] Pokémon held items
+- [ ] Persist Pokémon data model (duplicate — consolidate with above)
+- [ ] Sync battle scene with in-game weather, location, etc.
+- [ ] Gym and other battle scenario scenes
+- [ ] Badge system
+- [ ] Add JS invocation / scripting support
+- [ ] Verify Pokémon Showdown runs successfully
+- [ ] Per-player Pokémon persistence (multiplayer save support)
+- [ ] Team configuration functionality
+- [ ] More detailed team configuration (nature, item, moves)
+- [ ] Implement team configuration GUI
+- [ ] Add Pokémon-related machines (PC)
+- [ ] Add Pokédex item and UI
+- [ ] Implement wild Pokémon spawning
+- [ ] Implement battle UI logic
+- [ ] Implement randomly generated NPCs with random clothing (trainers)
+- [ ] Implement trainer battle functionality (AI)
+- [ ] Implement battles against other players (multiplayer)

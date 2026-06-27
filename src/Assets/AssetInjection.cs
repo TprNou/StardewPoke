@@ -79,12 +79,32 @@ namespace StardewPoke {
                                                            StringComparison.Ordinal)) {
           string assetKey = e.NameWithoutLocale.BaseName;
           if (_runtimeTextures.TryGetValue(assetKey, out var tex) && tex != null) {
-            e.LoadFrom(() => tex, AssetLoadPriority.Exclusive);
+            e.LoadFrom(() => CloneTexture(tex, assetKey), AssetLoadPriority.Exclusive);
           }
         }
       } catch (Exception ex) {
         _monitor.Log($"Asset injection error: {ex}", LogLevel.Warn);
       }
+    }
+
+    private static Texture2D CloneTexture(Texture2D source, string nameForDebug = null) {
+      if (source == null)
+        return null;
+      var device = Game1.graphics?.GraphicsDevice;
+      if (device == null)
+        return source;
+      var clone = new Texture2D(device, source.Width, source.Height);
+      try {
+        var data = new Microsoft.Xna.Framework.Color[source.Width * source.Height];
+        source.GetData(data);
+        clone.SetData(data);
+      } catch {
+      }
+      try {
+        clone.Name = string.IsNullOrEmpty(nameForDebug) ? source.Name : nameForDebug;
+      } catch {
+      }
+      return clone;
     }
   }
 }

@@ -1,7 +1,79 @@
-/src/Characters
-/docs
-/TODO
-/TODO.md
-/tools/PS
-/tmp_extract
-/[CP] StardewPoke.NpcAssets
+# ======================
+# Build Outputs (C#/.NET)
+# ======================
+**/bin/
+**/obj/
+
+# ======================
+# NuGet
+# ======================
+*.nupkg
+*.snupkg
+.nuget/
+
+# ======================
+# IDE / Editor
+# ======================
+.vs/
+.idea/
+*.user
+*.suo
+*.userprefs
+*.swp
+*~
+
+# ======================
+# OS Files
+# ======================
+.DS_Store
+Thumbs.db
+desktop.ini
+ehthumbs.db
+
+# ======================
+# Crash Logs & Debug
+# ======================
+SMAPI-crash.txt
+*.log
+ErrorLog.txt
+
+# ======================
+# Large Bundled / Binary Assets
+# ======================
+# Pokemon Showdown pre-built bundle (3.7MB+)
+tools/ps-sim.node.bundle.js
+# Pokemon Showdown source zip (11MB+)
+tools/showdown.zip
+
+# ======================
+# External Source Clones
+# ======================
+# Pokemon Showdown master repository clone (full repo, not needed in VCS)
+/tools/PS/
+
+# ======================
+# Project-Specific Exclusions
+# ======================
+# Pokemon sprite sheets (1374+ PNGs, extracted/generated)
+/src/Characters/
+# Reference documentation from external projects (PS docs, SV mods, etc.)
+/docs/
+# Temporary extraction directory
+/tmp_extract/
+# Content Patcher NPC assets pack (distributed separately)
+/[CP] StardewPoke.NpcAssets/
+
+# ======================
+# Python (tools)
+# ======================
+__pycache__/
+*.pyc
+*.pyo
+
+# ======================
+# Node.js (tools)
+# ======================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*

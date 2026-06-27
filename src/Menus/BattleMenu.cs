@@ -24,6 +24,7 @@ namespace StardewPoke {
     private int _selectedActiveIndex = 0;
     private int _selectedTargetIndex = 0;
     private string _message = null;
+    private bool _fightDisabled = false;
 
     public BattleMenu(Battle battle, Action onClose) : base(
         Game1.uiViewport.Width / 2 - 400,
@@ -71,7 +72,7 @@ namespace StardewPoke {
       var actives = _battle.Side1.Team.ActiveIndexes;
       for (int i = 0; i < actives.Length; i++) {
         var rect = new Rectangle(xPositionOnScreen + 40 + i * 120, yPositionOnScreen + height - 160, 100, 40);
-        _activeSelectors.Add(new ClickableComponent(rect, $"active_{i}", $"出战{i+1}"));
+        _activeSelectors.Add(new ClickableComponent(rect, $"active_{i}", $"Active{i+1}"));
       }
     }
 
@@ -187,6 +188,15 @@ namespace StardewPoke {
 
     public override void receiveKeyPress(Microsoft.Xna.Framework.Input.Keys key) {
       base.receiveKeyPress(key);
+      if (key == Microsoft.Xna.Framework.Input.Keys.E) {
+        if (_state == BattleUIState.MoveSelect || _state == BattleUIState.SwitchSelect) {
+          _state = BattleUIState.Command;
+          _message = null;
+          RebuildUI();
+          Game1.playSound("cancel");
+          return;
+        }
+      }
       if (_state == BattleUIState.SwitchSelect) return;
     }
 
@@ -210,6 +220,11 @@ namespace StardewPoke {
 
     private void BuildCommandButtons() {
       _commandButtons.Clear();
+      try {
+        var myActiveIdx = _battle.Side1.Team.ActiveIndexes[_selectedActiveIndex];
+        var me = _battle.Side1.Team.Members.ElementAtOrDefault(myActiveIdx);
+        _fightDisabled = me == null || me.EffectedPokemon.CurrentHealth <= 0;
+      } catch { _fightDisabled = false; }
       int baseX = xPositionOnScreen + width - 360;
       int baseY = yPositionOnScreen + height - 180;
       _commandButtons.Add(new ClickableComponent(new Rectangle(baseX + 0, baseY + 0, 160, 48), "cmd_fight", "战斗"));
@@ -220,6 +235,7 @@ namespace StardewPoke {
 
     private void HandleCommand(string name) {
       if (string.Equals(name, "cmd_fight", StringComparison.OrdinalIgnoreCase)) {
+        if (_fightDisabled) { Game1.playSound("cancel"); return; }
         _state = BattleUIState.MoveSelect;
         RebuildUI();
         Game1.playSound("smallSelect");
@@ -260,10 +276,15 @@ namespace StardewPoke {
     }
 
     public override void gameWindowSizeChanged(Rectangle oldBounds, Rectangle newBounds) {
-      xPositionOnScreen = Game1.uiViewport.Width / 2 - 400;
-      yPositionOnScreen = Game1.uiViewport.Height / 2 - 300;
-      RebuildUI();
       base.gameWindowSizeChanged(oldBounds, newBounds);
+      int newX = Game1.viewport.Width / 2 - width / 2;
+      int newY = Game1.viewport.Height / 2 - height / 2;
+      if (newX + width > Game1.viewport.Width) newX = 0;
+      if (newY + height > Game1.viewport.Height) newY = 0;
+      xPositionOnScreen = newX;
+      yPositionOnScreen = newY;
+      initializeUpperRightCloseButton();
+      RebuildUI();
     }
 
     public override void draw(SpriteBatch b) {
@@ -272,7 +293,7 @@ namespace StardewPoke {
       DrawPanels(b);
       if (!string.IsNullOrEmpty(_message)) {
         var pos = new Vector2(xPositionOnScreen + 40, yPositionOnScreen + height - 240);
-        Utility.drawTextWithShadow(b, _message, Game1.smallFont, pos, Color.White);
+        b.DrawString(Game1.smallFont, _message, pos, Color.White);
       }
       drawMouse(b);
       upperRightCloseButton?.draw(b);
@@ -315,9 +336,9 @@ namespace StardewPoke {
         var bp = list[i];
         var rect = new Rectangle(isLeft ? xPositionOnScreen + 40 : xPositionOnScreen + width - 340,
                                  yPositionOnScreen + 30 + i * 80, 300, 60);
-        IClickableMenu.drawTextureBox(b, rect.X, rect.Y, rect.Width, rect.Height, Color.White);
+        IClickableMenu.drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), rect.X, rect.Y, rect.Width, rect.Height, Color.White, 1f, false);
         var name = $"{bp.EffectedPokemon.Species.Name} Lv{bp.EffectedPokemon.Level}";
-        Utility.drawTextWithShadow(b, name, Game1.smallFont, new Vector2(rect.X + 12, rect.Y + 8), Color.White);
+        b.DrawString(Game1.smallFont, name, new Vector2(rect.X + 12, rect.Y + 8), Color.White);
         int hp = bp.EffectedPokemon.CurrentHealth;
         int max = bp.EffectedPokemon.MaxHealth;
         float pct = Math.Max(0f, Math.Min(1f, max > 0 ? hp / (float)max : 0f));
@@ -329,33 +350,49 @@ namespace StardewPoke {
       }
     }
 
+    public override void receiveRightClick(int x, int y, bool playSound = true) {
+      if (_state == BattleUIState.MoveSelect || _state == BattleUIState.SwitchSelect) {
+        _state = BattleUIState.Command;
+        _message = null;
+        RebuildUI();
+        Game1.playSound("cancel");
+        return;
+      }
+      base.receiveRightClick(x, y, playSound);
+    }
+
     private void DrawPanels(SpriteBatch b) {
-      IClickableMenu.drawTextureBox(b, xPositionOnScreen + 20, yPositionOnScreen + height - 220, width - 40, 200, Color.White);
+      IClickableMenu.drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), xPositionOnScreen + 20, yPositionOnScreen + height - 220, width - 40, 200, Color.White, 1f, false);
       var leftRect = new Rectangle(xPositionOnScreen + 32, yPositionOnScreen + height - 210, width - 380, 180);
       var rightRect = new Rectangle(xPositionOnScreen + width - 360, yPositionOnScreen + height - 210, 320, 180);
-      IClickableMenu.drawTextureBox(b, leftRect.X, leftRect.Y, leftRect.Width, leftRect.Height, Color.White);
-      IClickableMenu.drawTextureBox(b, rightRect.X, rightRect.Y, rightRect.Width, rightRect.Height, Color.White);
+      IClickableMenu.drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), leftRect.X, leftRect.Y, leftRect.Width, leftRect.Height, Color.White, 1f, false);
+      IClickableMenu.drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), rightRect.X, rightRect.Y, rightRect.Width, rightRect.Height, Color.White, 1f, false);
       DrawLog(b, leftRect);
       foreach (var sel in _activeSelectors) {
         var col = _activeSelectors.IndexOf(sel) == _selectedActiveIndex ? Color.White : Color.Gray;
-        IClickableMenu.drawTextureBox(b, sel.bounds.X, sel.bounds.Y, sel.bounds.Width, sel.bounds.Height, col);
-        Utility.drawTextWithShadow(b, sel.label, Game1.smallFont, new Vector2(sel.bounds.X + 8, sel.bounds.Y + 8), Color.White);
+        IClickableMenu.drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), sel.bounds.X, sel.bounds.Y, sel.bounds.Width, sel.bounds.Height, col, 1f, false);
+        var pos = new Vector2(sel.bounds.X + 8, sel.bounds.Y + 8);
+        b.DrawString(Game1.smallFont, sel.label, pos, Color.White);
       }
       if (_state == BattleUIState.Command) {
         foreach (var cmd in _commandButtons) {
-          IClickableMenu.drawTextureBox(b, cmd.bounds.X, cmd.bounds.Y, cmd.bounds.Width, cmd.bounds.Height, Color.White);
-          Utility.drawTextWithShadow(b, cmd.label, Game1.smallFont, new Vector2(cmd.bounds.X + 10, cmd.bounds.Y + 12), Color.White);
+          var col = (cmd.name == "cmd_fight" && _fightDisabled) ? Color.Gray : Color.White;
+          IClickableMenu.drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), cmd.bounds.X, cmd.bounds.Y, cmd.bounds.Width, cmd.bounds.Height, col, 1f, false);
+          var pos = new Vector2(cmd.bounds.X + 10, cmd.bounds.Y + 12);
+          b.DrawString(Game1.smallFont, cmd.label, pos, Color.White);
         }
       } else if (_state == BattleUIState.MoveSelect) {
         foreach (var btn in _moveButtons) {
-          IClickableMenu.drawTextureBox(b, btn.bounds.X, btn.bounds.Y, btn.bounds.Width, btn.bounds.Height, Color.White);
-          Utility.drawTextWithShadow(b, btn.label, Game1.smallFont, new Vector2(btn.bounds.X + 10, btn.bounds.Y + 8), Color.White);
+          IClickableMenu.drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), btn.bounds.X, btn.bounds.Y, btn.bounds.Width, btn.bounds.Height, Color.White, 1f, false);
+          var pos = new Vector2(btn.bounds.X + 10, btn.bounds.Y + 8);
+          b.DrawString(Game1.smallFont, btn.label, pos, Color.White);
           var me = _battle.Side1.Team.Members.ElementAtOrDefault(_battle.Side1.Team.ActiveIndexes[_selectedActiveIndex]);
           int idx = _moveButtons.IndexOf(btn);
           var mv = me?.EffectedPokemon?.MoveSet?.Moves?.ElementAtOrDefault(idx);
           if (mv != null) {
             string pp = $"PP {mv.CurrentPP}/{mv.MaxPP}";
-            Utility.drawTextWithShadow(b, pp, Game1.smallFont, new Vector2(btn.bounds.X + 10, btn.bounds.Y + 26), Color.Gold);
+            var ppPos = new Vector2(btn.bounds.X + 10, btn.bounds.Y + 26);
+            b.DrawString(Game1.smallFont, pp, ppPos, Color.Gold);
             var typesTex = ResourceCache.GetTypesTexture();
             var rect = ResourceCache.GetTypeRect(mv.Type.ToString());
             if (typesTex != null && rect != Rectangle.Empty) {
@@ -373,10 +410,12 @@ namespace StardewPoke {
           bool alive = pkm.CurrentHealth > 0;
           bool alreadyActive = team.ActiveIndexes.Contains(toIndex);
           var col = alive && !alreadyActive ? Color.White : Color.Gray;
-          IClickableMenu.drawTextureBox(b, pb.bounds.X, pb.bounds.Y, pb.bounds.Width, pb.bounds.Height, col);
-          Utility.drawTextWithShadow(b, pb.label, Game1.smallFont, new Vector2(pb.bounds.X + 10, pb.bounds.Y + 8), Color.White);
+          IClickableMenu.drawTextureBox(b, Game1.menuTexture, new Rectangle(0, 256, 60, 60), pb.bounds.X, pb.bounds.Y, pb.bounds.Width, pb.bounds.Height, col, 1f, false);
+          var pos = new Vector2(pb.bounds.X + 10, pb.bounds.Y + 8);
+          b.DrawString(Game1.smallFont, pb.label, pos, Color.White);
           string hp = $"HP {pkm.CurrentHealth}/{pkm.MaxHealth}";
-          Utility.drawTextWithShadow(b, hp, Game1.smallFont, new Vector2(pb.bounds.X + 10, pb.bounds.Y + 28), alive ? Color.LawnGreen : Color.OrangeRed);
+          var hpPos = new Vector2(pb.bounds.X + 10, pb.bounds.Y + 28);
+          b.DrawString(Game1.smallFont, hp, hpPos, alive ? Color.LawnGreen : Color.OrangeRed);
         }
       }
     }
@@ -387,10 +426,10 @@ namespace StardewPoke {
       int start = Math.Max(0, _logLines.Count - maxLines);
       for (int i = 0; i < Math.Min(maxLines, _logLines.Count); i++) {
         var text = _logLines[start + i];
-        Utility.drawTextWithShadow(b, text, Game1.smallFont, new Vector2(rect.X + 8, rect.Y + 8 + i * lineHeight), Color.White);
+        b.DrawString(Game1.smallFont, text, new Vector2(rect.X + 8, rect.Y + 8 + i * lineHeight), Color.White);
       }
       if (!string.IsNullOrEmpty(_message)) {
-        Utility.drawTextWithShadow(b, _message, Game1.smallFont, new Vector2(rect.X + 8, rect.Bottom - lineHeight - 6), Color.Gold);
+        b.DrawString(Game1.smallFont, _message, new Vector2(rect.X + 8, rect.Bottom - lineHeight - 6), Color.Gold);
       }
     }
 

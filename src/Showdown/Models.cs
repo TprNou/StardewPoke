@@ -5,6 +5,7 @@ namespace StardewPoke {
   public enum ShowdownEventType {
     Started,
     Turn,
+    Switch,
     Move,
     Damage,
     Faint,

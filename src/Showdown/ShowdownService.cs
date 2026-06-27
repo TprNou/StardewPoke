@@ -6,11 +6,12 @@ using System.Threading.Tasks;
 namespace StardewPoke {
   public class ShowdownService {
     private readonly ClearScriptShowdownBridge _bridge;
-    private readonly ShowdownInterpreter _interpreter = new ShowdownInterpreter();
+    private readonly ShowdownInterpreter _interpreter;
     public event Action<ShowdownEvent> OnEvent;
-    public ShowdownService(string baseDir) {
+    public ShowdownService(string baseDir, StardewPoke.I18n.TranslationService translationService) {
       _bridge = new ClearScriptShowdownBridge(baseDir);
       _bridge.OnEvent += OnBridgeEvent;
+      _interpreter = new ShowdownInterpreter(translationService);
     }
     public void SetLanguage(string lang) {
       _interpreter.SetLanguage(lang);
@@ -26,15 +27,23 @@ namespace StardewPoke {
         var t = et.GetString();
         if (t == "output") {
           var msg = ev.GetProperty("data").GetString();
+          string channel = null;
+          if (!string.IsNullOrEmpty(msg)) {
+            if (msg.StartsWith("p1|")) { channel = "p1"; msg = msg.Substring(3); }
+            else if (msg.StartsWith("p2|")) { channel = "p2"; msg = msg.Substring(3); }
+          }
           var parsed = _interpreter.Parse(msg);
-          bool any = false;
-          foreach (var e in parsed) { any = true; OnEvent?.Invoke(e); }
-          if (!any) OnEvent?.Invoke(new ShowdownEvent { Type = ShowdownEventType.Message, Raw = msg ?? "" });
-        } else if (t == "battle_started") {
-          OnEvent?.Invoke(new ShowdownEvent { Type = ShowdownEventType.Started, Raw = "started" });
+          foreach (var e in parsed) {
+            if (!string.IsNullOrEmpty(channel)) e.Data["channel"] = channel;
+            OnEvent?.Invoke(e);
+          }
+          // 如果没有可解析事件则忽略，以避免显示维护性日志如 gametype/teamsize
         } else if (t == "error") {
           var m = ev.GetProperty("message").GetString();
-          OnEvent?.Invoke(new ShowdownEvent { Type = ShowdownEventType.Message, Raw = m });
+          if (m.StartsWith("|error|")) {
+             m = m.Substring(7);
+          }
+          OnEvent?.Invoke(new ShowdownEvent { Type = ShowdownEventType.Message, Raw = "系统错误: " + m });
         }
       }
     }
